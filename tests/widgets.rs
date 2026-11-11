@@ -173,7 +173,7 @@ fn absolute_timeline_input_mutates_the_axis() {
         vec![wheel(Vec2::new(7.0, 0.0), Modifiers::default())],
         Modifiers::default(),
     );
-    assert!(axis.start() > start);
+    assert!(axis.start() < start);
 }
 
 /// Shows one absolute ruler frame and captures its raw seek result.

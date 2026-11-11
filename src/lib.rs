@@ -192,7 +192,8 @@ impl Timeline {
                 axis.zoom_about_x(timeline_rect, pointer_x, 1.0 / f64::from(zoom_delta));
             }
             if scroll_delta.x != 0.0 {
-                axis.pan_points(scroll_delta.x);
+                // A scroll that moves the content left shows later ticks.
+                axis.pan_points(-scroll_delta.x);
             }
         }
 
