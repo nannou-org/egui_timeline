@@ -212,7 +212,7 @@ impl eframe::App for TimelineExample {
 /// Starts the native demonstration window.
 fn main() -> eframe::Result<()> {
     eframe::run_native(
-        "egui timeline 0.4",
+        "egui timeline",
         eframe::NativeOptions::default(),
         Box::new(|_| Ok(Box::<TimelineExample>::default())),
     )
