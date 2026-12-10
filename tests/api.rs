@@ -204,7 +204,7 @@ fn wheel(delta: egui::Vec2, modifiers: egui::Modifiers) -> egui::Event {
         delta,
         phase: egui::TouchPhase::Move,
         modifiers,
-        source: egui::MouseWheelSource::Unknown
+        source: egui::MouseWheelSource::Unknown,
     }
 }
 
@@ -463,7 +463,7 @@ fn ctrl_page_wheel_matches_equivalent_point_movement() {
                 delta,
                 phase: egui::TouchPhase::Move,
                 modifiers: ctrl,
-                source: egui::MouseWheelSource::Unknown
+                source: egui::MouseWheelSource::Unknown,
             }],
             ctrl,
             rect,

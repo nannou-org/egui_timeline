@@ -1,7 +1,8 @@
 //! Headless egui tests for timeline widgets and input.
 
 use egui::{
-    Color32, Event, FullOutput, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, Shape, Stroke, TouchPhase, Vec2
+    Color32, Event, FullOutput, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2,
+    RawInput, Rect, Shape, Stroke, TouchPhase, Vec2,
 };
 use egui_timeline::{
     ruler, GridSpec, Meter, Playhead, TimeAxis, Timeline, TimelineStyle, TRIPLET_DIVISIONS,
@@ -27,7 +28,7 @@ fn wheel(delta: Vec2, modifiers: Modifiers) -> Event {
         delta,
         phase: TouchPhase::Move,
         modifiers,
-        source: MouseWheelSource::Unknown
+        source: MouseWheelSource::Unknown,
     }
 }
 
