@@ -12,8 +12,8 @@ edition = "2021"
 rust-version = "1.95"
 
 [dependencies]
-egui = "0.36"
-egui_plot = "0.37"
+egui = "0.37"
+egui_plot = "0.38"
 
 [dev-dependencies]
-eframe = "0.36"
+eframe = "0.37"

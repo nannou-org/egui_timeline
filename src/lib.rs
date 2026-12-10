@@ -261,7 +261,7 @@ impl Timeline {
 /// Reconstructs egui's signed, axis-aware Ctrl-wheel smoothing.
 fn recovered_zoom_scroll(ui: &egui::Ui, rect: egui::Rect) -> f32 {
     let options = ui.ctx().options(|options| options.input_options);
-    let state_id = ui.id().with([rect.min.x.to_bits(), rect.min.y.to_bits()]);
+    let state_id = ui.scope_id().with([rect.min.x.to_bits(), rect.min.y.to_bits()]);
     let (mut pending, mut in_touch, mut modifiers): (egui::Vec2, bool, egui::Modifiers) = ui
         .ctx()
         .data(|data| data.get_temp(state_id))
@@ -281,6 +281,7 @@ fn recovered_zoom_scroll(ui: &egui::Ui, rect: egui::Rect) -> f32 {
                 delta: raw_delta,
                 phase,
                 modifiers: event_modifiers,
+                source: egui::MouseWheelSource::Unknown
             } = event
             else {
                 continue;
@@ -544,7 +545,7 @@ impl TimelineCtx {
     }
 
     /// Creates an egui plot configured for view-relative timeline ticks.
-    pub fn plot_ticks(&self, id_source: impl egui::AsId, y: RangeInclusive<f32>) -> plot::Plot<'_> {
+    pub fn plot_ticks(&self, id_source: impl egui::AsIdSalt, y: RangeInclusive<f32>) -> plot::Plot<'_> {
         plot::Plot::new(id_source)
             .set_margin_fraction(egui::Vec2::ZERO)
             .show_grid(egui::Vec2b::FALSE)
