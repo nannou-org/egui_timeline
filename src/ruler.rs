@@ -169,15 +169,52 @@ pub struct RulerResponse {
     pub seek: Option<i64>,
 }
 
+/// A ruler line that takes a label.
+#[non_exhaustive]
+pub struct Label {
+    /// Absolute tick of the line.
+    pub tick: i64,
+    /// Zero-based index of the bar that the line is in.
+    pub bar: i64,
+    /// Zero-based index of the beat that the line is in, within its bar.
+    pub beat_in_bar: i64,
+    /// Musical rank of the line.
+    pub rank: StepRank,
+    /// Whether beat lines take a label at the current zoom. Bar lines alone
+    /// take one otherwise.
+    pub beats_labelled: bool,
+}
+
 /// Shows a labelled musical ruler and reports click-or-drag seeking.
 ///
-/// Marks and thinned bar or bar-beat labels follow the visible grid. Seeking is
-/// unsnapped and non-negative; a ruler with no area cannot paint or seek.
+/// Marks and thinned bar or bar-beat labels follow the visible grid. Bars and
+/// beats count from one. Seeking is unsnapped and non-negative. A ruler with
+/// no area cannot paint or seek.
 pub fn musical_with_axis(
     ui: &mut egui::Ui,
     axis: &TimeAxis,
     spec: &GridSpec<'_>,
     style: &RulerStyle,
+) -> RulerResponse {
+    musical_with_labels(ui, axis, spec, style, &mut |label| {
+        let bar = label.bar.saturating_add(1);
+        if label.beats_labelled {
+            format!("{bar}.{}", label.beat_in_bar.saturating_add(1))
+        } else {
+            bar.to_string()
+        }
+    })
+}
+
+/// Shows a musical ruler as [`musical_with_axis`] does, with the text of
+/// each label from `text`. A timeline that counts from zero, or in a unit
+/// other than bars, formats its own labels this way.
+pub fn musical_with_labels(
+    ui: &mut egui::Ui,
+    axis: &TimeAxis,
+    spec: &GridSpec<'_>,
+    style: &RulerStyle,
+    text: &mut dyn FnMut(&Label) -> String,
 ) -> RulerResponse {
     let width = ui.available_width().max(0.0);
     let height = if style.height.is_finite() {
@@ -240,21 +277,21 @@ pub fn musical_with_axis(
             stroke,
         );
 
-        let label = if bar_beat_labels && matches!(step.rank, StepRank::Bar | StepRank::Beat) {
-            Some(format!(
-                "{}.{}",
-                bar.saturating_add(1),
-                beat_in_bar.saturating_add(1)
-            ))
-        } else if step.rank == StepRank::Bar
-            && bar_stride.is_some_and(|stride| bar.rem_euclid(stride) == 0)
-        {
-            Some(bar.saturating_add(1).to_string())
+        let labelled = if bar_beat_labels {
+            matches!(step.rank, StepRank::Bar | StepRank::Beat)
         } else {
-            None
+            step.rank == StepRank::Bar
+                && bar_stride.is_some_and(|stride| bar.rem_euclid(stride) == 0)
         };
 
-        if let Some(label) = label {
+        if labelled {
+            let label = text(&Label {
+                tick: step.tick,
+                bar,
+                beat_in_bar,
+                rank: step.rank,
+                beats_labelled: bar_beat_labels,
+            });
             let galley =
                 ui.painter()
                     .layout_no_wrap(label, style.label_font.clone(), style.label_color);

@@ -8,7 +8,7 @@ use std::{
 
 pub use axis::{Meter, TimeAxis};
 pub use grid::{Division, GridSpec, StepRank, STRAIGHT_DIVISIONS, TRIPLET_DIVISIONS};
-pub use playhead::{Playhead, PlayheadApi};
+pub use playhead::{Playhead, PlayheadApi, PlayheadResponse};
 pub use ruler::MusicalRuler;
 pub use style::{GridStyle, PlayheadStyle, RulerStyle, TimelineStyle};
 
@@ -107,7 +107,7 @@ pub struct TrackCtx<'a> {
 /// Final timeline layout state used to place the playhead above all rows.
 pub struct SetPlayhead {
     timeline_rect: egui::Rect,
-    tracks_bottom: f32,
+    tracks: egui::Rangef,
 }
 
 #[allow(clippy::new_without_default)]
@@ -192,7 +192,8 @@ impl Timeline {
                 axis.zoom_about_x(timeline_rect, pointer_x, 1.0 / f64::from(zoom_delta));
             }
             if scroll_delta.x != 0.0 {
-                axis.pan_points(scroll_delta.x);
+                // A scroll that moves the content left shows later ticks.
+                axis.pan_points(-scroll_delta.x);
             }
         }
 
@@ -448,7 +449,7 @@ impl Show {
             .min(result.inner_rect.top() + result.content_size.y);
         SetPlayhead {
             timeline_rect: self.tracks.timeline.full_rect,
-            tracks_bottom,
+            tracks: egui::Rangef::new(rect.top(), tracks_bottom),
         }
     }
 }
@@ -461,7 +462,7 @@ impl SetPlayhead {
         info: &mut dyn PlayheadApi,
         playhead: Playhead,
     ) -> egui::Response {
-        playhead::set(ui, info, self.timeline_rect, self.tracks_bottom, playhead)
+        playhead::set(ui, info, self.timeline_rect, self.tracks.max, playhead)
     }
 
     /// Paints a non-interactive playhead at an absolute integer tick.
@@ -478,7 +479,30 @@ impl SetPlayhead {
             axis,
             tick,
             self.timeline_rect,
-            self.tracks_bottom,
+            self.tracks,
+            playhead,
+            style,
+        )
+    }
+
+    /// Shows a playhead at an absolute integer tick that drags.
+    ///
+    /// The widget does not move the playhead. A drag reports the tick under
+    /// the pointer as [`PlayheadResponse::seek`] for the caller to apply.
+    pub fn playhead_drag_at(
+        &self,
+        ui: &mut egui::Ui,
+        axis: &TimeAxis,
+        tick: i64,
+        playhead: Playhead,
+        style: &PlayheadStyle,
+    ) -> PlayheadResponse {
+        playhead::drag_at(
+            ui,
+            axis,
+            tick,
+            self.timeline_rect,
+            self.tracks,
             playhead,
             style,
         )
@@ -486,6 +510,19 @@ impl SetPlayhead {
 }
 
 impl TracksCtx {
+    /// Lays out the rows of one group and returns the vertical screen range
+    /// that they cover. [`Playhead::rows`] takes the range for a playhead that
+    /// belongs to the group.
+    pub fn group(
+        &self,
+        ui: &mut egui::Ui,
+        rows: impl FnOnce(&TracksCtx, &mut egui::Ui),
+    ) -> egui::Rangef {
+        let top = ui.available_rect_before_wrap().top();
+        rows(self, ui);
+        egui::Rangef::new(top, ui.min_rect().bottom().max(top))
+    }
+
     /// Begins the next track row at the current vertical cursor.
     pub fn next<'a>(&'a self, ui: &'a mut egui::Ui) -> TrackCtx<'a> {
         TrackCtx {

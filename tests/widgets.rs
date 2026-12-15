@@ -173,7 +173,7 @@ fn absolute_timeline_input_mutates_the_axis() {
         vec![wheel(Vec2::new(7.0, 0.0), Modifiers::default())],
         Modifiers::default(),
     );
-    assert!(axis.start() > start);
+    assert!(axis.start() < start);
 }
 
 /// Shows one absolute ruler frame and captures its raw seek result.
@@ -217,4 +217,122 @@ fn absolute_playhead_is_non_interactive() {
             .sense;
     });
     assert_eq!(sense, egui::Sense::hover());
+}
+
+/// Shows one frame of three rows with a playhead that drags at tick 400.
+fn drag_frame(context: &egui::Context, events: Vec<Event>) -> Option<i64> {
+    let mut axis = TimeAxis::new(0, 4.0);
+    let style = TimelineStyle::default();
+    let mut seek = None;
+    let _ = context.run_ui(input(events, Modifiers::default()), |ui| {
+        seek = Timeline::new()
+            .show_with_axis(ui, &mut axis, &style)
+            .tracks(|tracks, _, ui| {
+                for _ in 0..3 {
+                    tracks.next(ui).show(|_, ui| {
+                        ui.allocate_space(Vec2::new(100.0, 32.0));
+                    });
+                }
+            })
+            .playhead_drag_at(ui, &axis, 400, Playhead::new(), &style.playhead)
+            .seek;
+    });
+    seek
+}
+
+/// Reports the tick under the pointer while the playhead is dragged, and clamps it to zero.
+#[test]
+fn absolute_playhead_drag_reports_seek_ticks() {
+    let context = egui::Context::default();
+    let press = Pos2::new(101.0, 20.0);
+    assert_eq!(drag_frame(&context, Vec::new()), None);
+    drag_frame(
+        &context,
+        vec![Event::PointerMoved(press), pointer_button(press, true)],
+    );
+    let seek = drag_frame(&context, vec![Event::PointerMoved(Pos2::new(200.0, 20.0))]);
+    assert_eq!(seek, Some(800));
+    let seek = drag_frame(&context, vec![Event::PointerMoved(Pos2::new(-50.0, 20.0))]);
+    assert_eq!(seek, Some(0));
+    let release = Pos2::new(200.0, 20.0);
+    drag_frame(&context, vec![pointer_button(release, false)]);
+    assert_eq!(drag_frame(&context, Vec::new()), None);
+}
+
+/// Limits a playhead to the rows of its group and paints its handle there.
+#[test]
+fn group_playhead_covers_only_its_rows() {
+    let context = egui::Context::default();
+    let mut axis = TimeAxis::new(0, 4.0);
+    let mut style = TimelineStyle::default();
+    style.playhead.color = Color32::YELLOW;
+    let mut groups = Vec::new();
+    let mut playhead_rect = Rect::NOTHING;
+    let output = context.run_ui(input(Vec::new(), Modifiers::default()), |ui| {
+        let set_playhead = Timeline::new()
+            .show_with_axis(ui, &mut axis, &style)
+            .tracks(|tracks, _, ui| {
+                for _ in 0..2 {
+                    groups.push(tracks.group(ui, |tracks, ui| {
+                        for _ in 0..2 {
+                            tracks.next(ui).show(|_, ui| {
+                                ui.allocate_space(Vec2::new(100.0, 32.0));
+                            });
+                        }
+                    }));
+                }
+            });
+        let playhead = Playhead::new()
+            .rows(groups[1])
+            .handle(Vec2::new(10.0, 12.0));
+        playhead_rect = set_playhead
+            .playhead_at(ui, &axis, 400, playhead, &style.playhead)
+            .rect;
+    });
+
+    assert!(groups[0].max <= groups[1].min);
+    assert!(groups[1].span() > 64.0);
+    assert_eq!(playhead_rect.top(), groups[1].min);
+    assert_eq!(playhead_rect.bottom(), groups[1].max);
+    let yellow = flatten_shapes(&output)
+        .into_iter()
+        .filter(|shape| matches!(shape, Shape::Rect(rect) if rect.fill == Color32::YELLOW))
+        .count();
+    assert_eq!(yellow, 2);
+}
+
+/// Passes each labelled ruler line to the caller with zero-based bar and beat indices.
+#[test]
+fn ruler_labels_come_from_the_callback() {
+    let context = egui::Context::default();
+    let axis = TimeAxis::new(3_840, 4.0);
+    let style = TimelineStyle::default();
+    let grid = GridSpec::new(Meter::DEFAULT);
+    let mut labels = Vec::new();
+    let output = context.run_ui(input(Vec::new(), Modifiers::default()), |ui| {
+        let _ = ruler::musical_with_labels(ui, &axis, &grid, &style.ruler, &mut |label| {
+            labels.push((
+                label.tick,
+                label.bar,
+                label.beat_in_bar,
+                label.beats_labelled,
+            ));
+            format!("c{}", label.bar)
+        });
+    });
+
+    assert_eq!(
+        labels,
+        vec![
+            (3_840, 1, 0, true),
+            (4_800, 1, 1, true),
+            (5_760, 1, 2, true),
+            (6_720, 1, 3, true),
+        ]
+    );
+    let texts = flatten_shapes(&output)
+        .into_iter()
+        .filter(|shape| matches!(shape, Shape::Text(text) if text.galley.text() == "c1"))
+        .count();
+    assert_eq!(texts, 4);
 }
