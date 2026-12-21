@@ -235,7 +235,7 @@ fn drag_frame(context: &egui::Context, events: Vec<Event>) -> Option<i64> {
     let mut axis = TimeAxis::new(0, 4.0);
     let style = TimelineStyle::default();
     let mut seek = None;
-    let _ = context.run_ui(input(events, Modifiers::default()), |ui| {
+    let mut output = context.run_ui(input(events, Modifiers::default()), |ui| {
         seek = Timeline::new()
             .show_with_axis(ui, &mut axis, &style)
             .tracks(|tracks, _, ui| {
@@ -248,6 +248,7 @@ fn drag_frame(context: &egui::Context, events: Vec<Event>) -> Option<i64> {
             .playhead_drag_at(ui, &axis, 400, Playhead::new(), &style.playhead)
             .seek;
     });
+    output.textures_delta.clear();
     seek
 }
 
@@ -279,7 +280,7 @@ fn group_playhead_covers_only_its_rows() {
     style.playhead.color = Color32::YELLOW;
     let mut groups = Vec::new();
     let mut playhead_rect = Rect::NOTHING;
-    let output = context.run_ui(input(Vec::new(), Modifiers::default()), |ui| {
+    let mut output = context.run_ui(input(Vec::new(), Modifiers::default()), |ui| {
         let set_playhead = Timeline::new()
             .show_with_axis(ui, &mut axis, &style)
             .tracks(|tracks, _, ui| {
@@ -300,6 +301,7 @@ fn group_playhead_covers_only_its_rows() {
             .playhead_at(ui, &axis, 400, playhead, &style.playhead)
             .rect;
     });
+    output.textures_delta.clear();
 
     assert!(groups[0].max <= groups[1].min);
     assert!(groups[1].span() > 64.0);
@@ -320,7 +322,7 @@ fn ruler_labels_come_from_the_callback() {
     let style = TimelineStyle::default();
     let grid = GridSpec::new(Meter::DEFAULT);
     let mut labels = Vec::new();
-    let output = context.run_ui(input(Vec::new(), Modifiers::default()), |ui| {
+    let mut output = context.run_ui(input(Vec::new(), Modifiers::default()), |ui| {
         let _ = ruler::musical_with_labels(ui, &axis, &grid, &style.ruler, &mut |label| {
             labels.push((
                 label.tick,
@@ -331,6 +333,7 @@ fn ruler_labels_come_from_the_callback() {
             format!("c{}", label.bar)
         });
     });
+    output.textures_delta.clear();
 
     assert_eq!(
         labels,
