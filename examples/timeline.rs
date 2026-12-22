@@ -1,14 +1,15 @@
 //! Run with `cargo run --example timeline`.
 //!
 //! Demonstrates the integer-tick axis, labelled ruler, adaptive straight
-//! and triplet grids, track layout, transport, pan, zoom, and playhead.
+//! and triplet grids, track layout, transport, pan, zoom, a playhead that
+//! drags, and a second playhead that belongs to one group of tracks.
 
 use std::time::Duration;
 
 use eframe::egui;
 use egui_timeline::{
-    ruler, GridSpec, Meter, Playhead, TimeAxis, Timeline, TimelineStyle, STRAIGHT_DIVISIONS,
-    TRIPLET_DIVISIONS,
+    ruler, GridSpec, Meter, Playhead, PlayheadStyle, TimeAxis, Timeline, TimelineStyle,
+    STRAIGHT_DIVISIONS, TRIPLET_DIVISIONS,
 };
 
 /// Selectable grid chain used by the demonstration controls.
@@ -31,6 +32,8 @@ struct TimelineExample {
     bpm: f32,
     playhead_tick: i64,
     fractional_tick: f64,
+    group_tick: i64,
+    zero_based: bool,
 }
 
 impl Default for TimelineExample {
@@ -46,6 +49,8 @@ impl Default for TimelineExample {
             bpm: 120.0,
             playhead_tick: 0,
             fractional_tick: 0.0,
+            group_tick: 1_920,
+            zero_based: false,
         }
     }
 }
@@ -84,6 +89,7 @@ impl eframe::App for TimelineExample {
                 {
                     self.playing = !self.playing;
                 }
+                ui.checkbox(&mut self.zero_based, "count from 0");
                 ui.label("bpm");
                 ui.add(egui::DragValue::new(&mut self.bpm).range(30.0..=300.0));
                 ui.monospace(format!(
@@ -93,7 +99,9 @@ impl eframe::App for TimelineExample {
                     self.playhead_tick,
                 ));
             });
-            ui.weak("Drag the ruler to seek. Scroll sideways to pan; Ctrl+scroll to zoom.");
+            ui.weak(
+                "Drag the ruler or a playhead to seek. Scroll sideways to pan. Ctrl+scroll to zoom.",
+            );
         });
 
         egui::CentralPanel::default().show(ui, |ui| {
@@ -105,6 +113,7 @@ impl eframe::App for TimelineExample {
                 .divisions(divisions)
                 .min_step_gap(self.min_step_gap);
             let mut seek = None;
+            let mut group_rows = None;
 
             let set_playhead = Timeline::new()
                 .header(120.0)
@@ -117,49 +126,85 @@ impl eframe::App for TimelineExample {
                             ui.label("ruler");
                         })
                         .show(|_, ui| {
-                            seek =
-                                ruler::musical_with_axis(ui, &self.axis, &grid, &self.style.ruler)
-                                    .seek;
+                            let ruler = &self.style.ruler;
+                            seek = if self.zero_based {
+                                ruler::musical_with_labels(ui, &self.axis, &grid, ruler, &mut |l| {
+                                    if l.beats_labelled {
+                                        format!("{}.{}", l.bar, l.beat_in_bar)
+                                    } else {
+                                        l.bar.to_string()
+                                    }
+                                })
+                            } else {
+                                ruler::musical_with_axis(ui, &self.axis, &grid, ruler)
+                            }
+                            .seek;
                         });
                 })
                 .tracks(|tracks, _viewport, ui| {
-                    for (index, name) in ["Track A", "Track B", "Track C"].into_iter().enumerate() {
-                        tracks
-                            .next(ui)
-                            .header(|ui| {
-                                ui.add_space(8.0);
-                                ui.label(name);
-                            })
-                            .show(|_, ui| {
-                                let (rect, _) = ui.allocate_exact_size(
-                                    egui::vec2(ui.available_width().max(0.0), 54.0),
-                                    egui::Sense::hover(),
-                                );
-                                let stroke = egui::Stroke::new(
-                                    1.0_f32,
-                                    egui::Color32::from_gray(70 + index as u8 * 12),
-                                );
-                                ui.painter().rect_stroke(
-                                    rect,
-                                    egui::CornerRadius::ZERO,
-                                    stroke,
-                                    egui::StrokeKind::Inside,
-                                );
-                            });
+                    for (group, names) in [["Track A", "Track B"], ["Track C", "Track D"]]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let rows = tracks.group(ui, |tracks, ui| {
+                            for name in names {
+                                tracks
+                                    .next(ui)
+                                    .header(|ui| {
+                                        ui.add_space(8.0);
+                                        ui.label(name);
+                                    })
+                                    .show(|_, ui| {
+                                        let (rect, _) = ui.allocate_exact_size(
+                                            egui::vec2(ui.available_width().max(0.0), 54.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        let stroke = egui::Stroke::new(
+                                            1.0_f32,
+                                            egui::Color32::from_gray(70 + group as u8 * 24),
+                                        );
+                                        ui.painter().rect_stroke(
+                                            rect,
+                                            egui::CornerRadius::ZERO,
+                                            stroke,
+                                            egui::StrokeKind::Inside,
+                                        );
+                                    });
+                            }
+                        });
+                        if group == 1 {
+                            group_rows = Some(rows);
+                        }
                     }
                 });
 
-            if let Some(tick) = seek {
-                self.playhead_tick = tick;
-                self.fractional_tick = 0.0;
-            }
-            set_playhead.playhead_at(
+            let handle = egui::vec2(9.0, 11.0);
+            let transport = set_playhead.playhead_drag_at(
                 ui,
                 &self.axis,
                 self.playhead_tick,
-                Playhead::new(),
+                Playhead::new().handle(handle),
                 &self.style.playhead,
             );
+            if let Some(tick) = seek.or(transport.seek) {
+                self.playhead_tick = tick;
+                self.fractional_tick = 0.0;
+            }
+            if let Some(rows) = group_rows {
+                let style = PlayheadStyle {
+                    color: egui::Color32::from_rgb(92, 200, 240),
+                };
+                let group = set_playhead.playhead_drag_at(
+                    ui,
+                    &self.axis,
+                    self.group_tick,
+                    Playhead::new().rows(rows).handle(handle),
+                    &style,
+                );
+                if let Some(tick) = group.seek {
+                    self.group_tick = tick;
+                }
+            }
         });
     }
 }
